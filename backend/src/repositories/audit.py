@@ -7,7 +7,7 @@ from src.models import audits
 
 def record(connection, actor: str, action: str, subject: str) -> None:
     connection.execute(audits.insert().values(
-        id=new_id(), actor=actor, action=action, subject=subject, created_at_ms=now_ms(),
+        id=new_id(), actor=actor, action=str(action), subject=subject, created_at_ms=now_ms(),
     ))
 
 

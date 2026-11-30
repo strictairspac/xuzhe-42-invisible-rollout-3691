@@ -10,12 +10,15 @@ from src.domain.fixtures import SAMPLE
 from src.domain.inputs import Payload
 from src.encoding import checksum, now_ms
 from src.models import inputs, users
+from src.repositories.registrations import register_payload
 from src.repositories.seed import insert_if_missing
+from src.repositories.trial_table import ensure as ensure_trial_table
 from src.security.passwords import hash_password
 
 
 def seed() -> dict:
-    parsed = Payload.model_validate(SAMPLE).model_dump(mode="json")
+    payload = Payload.model_validate(SAMPLE)
+    parsed = payload.model_dump(mode="json")
     with engine.begin() as connection:
         for role in Role:
             email = f"{role}@demo.local"
@@ -23,6 +26,10 @@ def seed() -> dict:
                 insert_if_missing(connection, users, {
                     "email": email, "role": role, "password_hash": hash_password(DEMO_PASSWORD),
                 }, "email")
+        table = ensure_trial_table(connection)
+        # Register the sample's client versions so the demo can issue a permit
+        # after a fresh rehearsal without first re-submitting the batch.
+        register_payload(connection, payload, parsed["rollout_ticket"], "admin@demo.local")
         demo_id = str(uuid5(NAMESPACE_URL, f"{PROJECT}/demo"))
         insert_if_missing(connection, inputs, {
             "id": demo_id, "label": "交班样本", "owner": "admin@demo.local",
@@ -32,6 +39,7 @@ def seed() -> dict:
             "users": connection.scalar(select(func.count()).select_from(users)),
             "batches": connection.scalar(select(func.count()).select_from(inputs)),
             "sample_id": demo_id,
+            "trial_table": table,
         }
 
 

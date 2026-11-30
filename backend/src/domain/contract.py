@@ -1,12 +1,22 @@
-from .inputs import Client
+from .inputs import ACCESS_CODE_COLUMN, Client
 
 
-BASE_COLUMNS = ("door_id", "label_text")
-ALL_COLUMNS = (*BASE_COLUMNS, "access_code")
+def exposed_columns(columns, visible: bool) -> list[str]:
+    """Columns a wildcard read observes, in table order, for one visibility.
+
+    Positional writes bind to exactly this list, so it is the shared basis for
+    both read and write prediction.
+    """
+    return [column for column in columns if visible or column != ACCESS_CODE_COLUMN]
 
 
-def predict(client: Client, visible: bool) -> dict:
-    exposed = ALL_COLUMNS if visible else BASE_COLUMNS
+def predict(client: Client, visible: bool, columns) -> dict:
+    """Predict what a client observes against the trial table.
+
+    ``columns`` is the table's ordered column list, so wildcard reads and
+    positional writes are predicted in that exact order.
+    """
+    exposed = exposed_columns(columns, visible)
     actual_read = list(exposed) if client.read_style == "star" else client.read_columns
     read_ok = actual_read == client.read_columns
     write_columns = tuple(client.write_columns)
@@ -14,9 +24,9 @@ def predict(client: Client, visible: bool) -> dict:
         write_status = "no_write"
     elif client.write_style == "positional" and len(write_columns) != len(exposed):
         write_status = "wrong_value_count"
-    elif client.write_style == "positional" and write_columns != exposed:
+    elif client.write_style == "positional" and write_columns != tuple(exposed):
         write_status = "misbound_values"
-    elif "access_code" not in write_columns:
+    elif ACCESS_CODE_COLUMN not in write_columns:
         write_status = "accepted_defaults_access_code"
     else:
         write_status = "accepted_explicit_access_code"

@@ -5,6 +5,7 @@ from src.database import engine
 from src.encoding import checksum, new_id, now_ms
 from src.models import inputs
 from src.repositories.audit import record
+from src.repositories.registrations import upsert as register_consumer
 
 
 def create_batch(label: str, payload: dict, owner: str):
@@ -14,6 +15,11 @@ def create_batch(label: str, payload: dict, owner: str):
     }
     with engine.begin() as connection:
         connection.execute(inputs.insert().values(**row))
+        # Submitting a batch registers its clients' contract versions. The
+        # register is fingerprint-keyed, so unchanged clients keep their
+        # evidence and only changed clients need retesting.
+        for consumer in payload["consumers"]:
+            register_consumer(connection, consumer, payload["rollout_ticket"], owner)
         record(connection, owner, Action.NEW_INPUT, row["id"])
     return row
 

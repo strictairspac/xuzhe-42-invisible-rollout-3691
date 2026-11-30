@@ -17,6 +17,25 @@
 
 样本仅涉及门号、门牌字样和引导码三列。试验不连接正式门牌库。具名写入省略引导码时使用显式默认值，回执单列该状态供升级负责人复核。
 
+### 证据复用与显列许可
+
+- **每端实测、按端失效。** 实测证据按「端名 + 在册合同指纹 + 试验表指纹」存放。某端合同任一字段更新即生成新指纹，只有该端旧证据失效；其余端证据照用。
+- **表变则全端重测。** 试验表的列顺序或默认值同样进入指纹。两者任一变化，所有端指纹随之改变，历史实测不再匹配，必须重测。
+- **跨发布单复用。** 发布单不进入证据键，因此同一合同、同一试验表下的实测可被后续发布单直接复用。
+- **签发守卫。** `POST /api/permits` 在单个事务内对在册版本行与试验表行加锁，只有在册版本指纹与当前试验表指纹都等于该端合格实测时的取值，才写入许可；否则返回 409 及原因（`no_evidence`、`registration_changed`、`trial_table_changed`、`evidence_incompatible` 等）。
+- **历史只读。** 许可表仅追加，每行快照签发时的指纹与表形状；`GET /api/permits` 与 `GET /api/permits/{client}` 只供回读，后续登记或表变更不会改写历史。
+
+新增或调整的接口：
+
+| 方法 | 路径 | 说明 |
+|---|---|---|
+| GET | `/api/trial-table` | 读取当前试验表形状与指纹 |
+| PUT | `/api/trial-table` | 管理员安装新试验表形状（变更版本号并使全端证据失效） |
+| GET | `/api/registrations` | 读取各端在册版本指纹 |
+| POST | `/api/permits` | 签发显列许可（操作员或管理员） |
+| GET | `/api/permits` | 回读许可历史，可按 `client`、`ticket` 过滤 |
+| GET | `/api/permits/{client}` | 回读该端最近一次许可 |
+
 ## 启动
 
 ```bash
@@ -120,11 +139,24 @@ API 网关 `http://127.0.0.1:18281`。直接后端端口为 `19281`，数据库�
 
 - `backend/src/domain/` 包含业务规格、输入、样本和机制实现。
 - `backend/src/routes/`、`services/`、`repositories/` 对应接口、执行和存取。
-- `backend/src/models.py` 定义用户、批次、任务、运行证据与审计表。
+- `backend/src/models.py` 定义用户、批次、任务、运行证据、审计、在册版本、实测证据、许可与试验表配置。
 - `backend/src/constants.py` 和 OpenAPI 定义角色与运行状态。任务状态依次为 queued、running、succeeded 或 failed。
-- `.env.example` 包含回环端口、数据库驱动、Redis 地址、JWT 与 seed 配置。
+- `.env.example` 包含回环端口、数据库驱动、Redis 地址、JWT 与 seed 配置。后端默认连接 `db:3306`；如需覆盖，可设置 `DB_HOST` 和 `DB_CONNECT_PORT`（与宿主机映射端口 `DB_PORT` 区分）。
 - 开发时可以用 `docker compose up -d --build backend worker` 单独迭代 Python 服务。BI 或其他下游可读取导出的 JSON。
 - 停止并清除本次演示数据使用 `docker compose down -v --remove-orphans`。
+
+## 测试
+
+```bash
+cd backend
+# 纯域规则（无需数据库）
+python -m pytest tests -q
+# 追加证据复用与签发集成测试：指向一个 MySQL 8 / MariaDB 库
+TEST_DATABASE_URL=mysql+pymysql://scenario:local-scenario-2026@127.0.0.1:17781/scenario \
+    python -m pytest tests -q
+```
+
+集成测试会清空并重建其目标库的表，请指向专用测试库。未设置 `TEST_DATABASE_URL` 时，集成用例自动跳过。
 
 ## 许可证
 

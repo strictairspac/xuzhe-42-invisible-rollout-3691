@@ -6,6 +6,12 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 Code = Annotated[str, Field(min_length=1, max_length=36, pattern=r"^[A-Z0-9][A-Z0-9_-]*$")]
 Column = Literal["door_id", "label_text", "access_code"]
 
+# The trial table has exactly these three columns. Their order is part of the
+# table's shape because wildcard reads and positional writes observe it, so a
+# reorder invalidates every client's measured evidence.
+COLUMN_ORDER = ("door_id", "label_text", "access_code")
+ACCESS_CODE_COLUMN = "access_code"
+
 
 class StrictRecord(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -50,7 +56,11 @@ class Consumer(StrictRecord):
 
 class Payload(StrictRecord):
     rollout_ticket: Code
-    default_access_code: Code
+    # Optional echo of the trial-table default. The live default lives on the
+    # trial table itself; when a batch states one it must agree with the table
+    # it will be rehearsed against, otherwise the caller is looking at a stale
+    # table and must retest.
+    default_access_code: Code | None = None
     representative: Door
     consumers: list[Consumer] = Field(min_length=1, max_length=30)
 

@@ -18,6 +18,8 @@ class Action(StrEnum):
     NEW_INPUT = "input.created"
     QUEUE = "run.queued"
     COMPLETE = "run.finished"
+    PERMIT_ISSUED = "permit.issued"
+    TABLE_UPDATED = "table.updated"
 
 
 WRITERS = frozenset({Role.ADMIN, Role.OPERATOR})

@@ -22,3 +22,7 @@ SAMPLE = {
         }},
     ],
 }
+
+# The access-code default the demo trial table starts with, so a freshly
+# seeded environment can rehearse the sample without retesting.
+SAMPLE_DEFAULT_ACCESS_CODE = SAMPLE["default_access_code"]

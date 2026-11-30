@@ -14,9 +14,12 @@ def execute_next() -> bool:
     claimed = claim_next()
     if claimed is None:
         return False
-    run_id, claim, actor, payload = claimed
+    run_id, claim, actor, payload, trial_table = claimed
     try:
-        evidence = compute(Payload.model_validate(payload), engine)
+        evidence = compute(
+            Payload.model_validate(payload), engine,
+            trial_table["columns"], trial_table["default_access_code"],
+        )
         canonical(evidence)
     except Exception:
         logger.exception("Domain calculation failed for run %s", run_id)
